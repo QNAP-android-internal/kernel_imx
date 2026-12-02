@@ -568,10 +568,46 @@ struct cp210x_gpio_write {
 	u8	state;
 };
 
+#define CP210X_RS485_TX_TIMEOUT_MS	1000
+#define CP210X_RS485_POLL_MIN_US	1000
+
+static void cp210x_rs485_wait_tx_done(struct tty_struct *tty,
+		struct usb_serial_port *port, int count)
+{
+	unsigned int baud = tty_get_baud_rate(tty);
+	unsigned long char_us, poll_us, deadline;
+
+	char_us = DIV_ROUND_UP(12 * USEC_PER_SEC, baud);
+	poll_us = max_t(unsigned long, char_us, CP210X_RS485_POLL_MIN_US);
+	deadline = jiffies + msecs_to_jiffies(CP210X_RS485_TX_TIMEOUT_MS) +
+		   usecs_to_jiffies(count * char_us);
+
+	while (usb_serial_generic_chars_in_buffer(tty)) {
+		if (time_after(jiffies, deadline))
+			goto timeout;
+		fsleep(poll_us);
+	}
+
+	while (!cp210x_tx_empty(port)) {
+		if (time_after(jiffies, deadline))
+			goto timeout;
+		fsleep(poll_us);
+	}
+
+	fsleep(2 * char_us);
+	return;
+
+timeout:
+	dev_warn(&port->dev, "RS485 TX drain timeout\n");
+}
+
 int cp210x_write(struct tty_struct *tty,
 	struct usb_serial_port *port, const unsigned char *buf, int count)
 {
 	int result;
+
+	if (cp2102n_rs485_active && tty && !tty_get_baud_rate(tty))
+		return -EINVAL;
 
 	if(cp2102n_rs485_active) {
 		cp2102n_rs485_direction = 1;
@@ -583,8 +619,8 @@ int cp210x_write(struct tty_struct *tty,
 	result = usb_serial_generic_write(tty, port, buf , count);
 
 	if(cp2102n_rs485_active) {
-		cp210x_write_u16_reg(port, CP210X_IFC_ENABLE, UART_DISABLE);
-		cp210x_write_u16_reg(port, CP210X_IFC_ENABLE, UART_ENABLE);
+		if (result > 0 && tty)
+			cp210x_rs485_wait_tx_done(tty, port, result);
 		cp2102n_rs485_direction = 0;
 		cp210x_dtr_rts(port, 0);
 	}
@@ -1575,8 +1611,8 @@ static int cp210x_tiocmset_port(struct usb_serial_port *port,
 	}
 
 	/* setting rs485 RTS direction */
-	printk("rs485_active = %d\n", cp2102n_rs485_active);
-	printk("rs485_direction = %d\n", cp2102n_rs485_direction);
+	dev_dbg(&port->dev, "rs485_active = %d, rs485_direction = %d\n",
+		cp2102n_rs485_active, cp2102n_rs485_direction);
 
 	if(cp2102n_rs485_active) {
 		if(!cp2102n_rs485_direction) {
