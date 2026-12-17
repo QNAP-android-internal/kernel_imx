@@ -2046,6 +2046,10 @@ struct phylink *phylink_create(struct phylink_config *config,
 		ret = phylink_parse_fixedlink(pl, fwnode);
 		if (ret < 0)
 			goto release_link_gpio;
+	} else if (pl->cfg_link_an_mode == MLO_AN_PHY) {
+		linkmode_fill(pl->supported);
+		linkmode_copy(pl->link_config.advertising, pl->supported);
+		phylink_validate(pl, pl->supported, &pl->link_config);
 	}
 
 	pl->req_link_an_mode = pl->cfg_link_an_mode;
