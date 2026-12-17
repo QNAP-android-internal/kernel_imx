@@ -1894,7 +1894,7 @@ static int enetc_set_wol(struct net_device *dev,
 
 	rcec = si->pdev->rcec;
 	if (!priv->wolopts && wol->wolopts) {
-		if (rcec) {
+		if (rcec && netc_ierb_may_wakeonlan() == 0) {
 			rcec->dev_flags |= PCI_DEV_FLAGS_NO_D3;
 			device_set_wakeup_enable(&rcec->dev, 1);
 		}
@@ -1906,7 +1906,7 @@ static int enetc_set_wol(struct net_device *dev,
 	if (!wol->wolopts) {
 		netc_ierb_disable_wakeonlan();
 
-		if (rcec) {
+		if (rcec && netc_ierb_may_wakeonlan() == 0) {
 			device_set_wakeup_enable(&rcec->dev, 0);
 			rcec->dev_flags &= ~PCI_DEV_FLAGS_NO_D3;
 		}

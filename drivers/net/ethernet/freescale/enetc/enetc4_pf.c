@@ -2122,7 +2122,7 @@ static int enetc4_pf_suspend(struct device *dev)
 	}
 
 	netif_device_detach(si->ndev);
-	wol = !!priv->wolopts;
+	wol = netc_ierb_may_wakeonlan() > 0;
 	enetc_suspend(si->ndev, wol);
 
 	if (netc_ierb_may_wakeonlan() > 0) {
@@ -2173,7 +2173,7 @@ static int enetc4_pf_resume(struct device *dev)
 		return enetc4_sriov_resume(pdev);
 	}
 
-	wol = !!priv->wolopts;
+	wol = netc_ierb_may_wakeonlan() > 0;
 	if (netc_ierb_may_wakeonlan() > 0) {
 		pci_set_power_state(pdev, PCI_D0);
 		err = pci_enable_device(pdev);
