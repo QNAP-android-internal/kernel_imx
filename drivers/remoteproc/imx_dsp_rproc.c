@@ -776,13 +776,18 @@ static int imx_dsp_rproc_prepare(struct rproc *rproc)
 	struct device *dev = rproc->dev.parent;
 	int ret;
 
-	ret = imx_dsp_rproc_add_carveout(priv);
+	ret = pm_runtime_resume_and_get(dev);
 	if (ret) {
-		dev_err(dev, "failed on imx_dsp_rproc_add_carveout\n");
+		dev_err(dev, "failed to power up DSP: %d\n", ret);
 		return ret;
 	}
 
-	pm_runtime_get_sync(dev);
+	ret = imx_dsp_rproc_add_carveout(priv);
+	if (ret) {
+		dev_err(dev, "failed on imx_dsp_rproc_add_carveout\n");
+		pm_runtime_put_sync(dev);
+		return ret;
+	}
 
 	return  0;
 }
@@ -1256,6 +1261,7 @@ static int imx_dsp_runtime_resume(struct device *dev)
 	ret = clk_bulk_prepare_enable(DSP_RPROC_CLK_MAX, priv->clks);
 	if (ret) {
 		dev_err(dev, "failed on clk_bulk_prepare_enable\n");
+		imx_dsp_rproc_free_mbox(priv);
 		return ret;
 	}
 
